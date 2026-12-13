@@ -2604,6 +2604,11 @@ const getCachedProducts = () => {
 
 
 const money = n => n.toLocaleString(activeLanguage === "en" ? "en-US" : "EN-EG") + (activeLanguage === "en" ? " EGP" : " ج.م");
+const trackPixel = (event, data = {}) => {
+  if (typeof window.fbq === "function") {
+    window.fbq("track", event, data);
+  }
+};
 const formatOrderDate = order => {
   if (order.createdAt) {
     return new Date(order.createdAt).toLocaleDateString(activeLanguage === "en" ? "en-US" : "ar-EG", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -5304,7 +5309,16 @@ useEffect(() => {
     if (id) setProductId(nextId);
     if (p === "home") setCartBarHidden(false);
     setPage(p);
-
+trackPixel("PageView");
+    if (p === "checkout") {
+      const subtotal = cart.reduce((s, i) => s + i.product.price * i.qty, 0);
+      trackPixel("InitiateCheckout", {
+        content_ids: cart.map(i => String(i.product.id)),
+        num_items: cart.reduce((s, i) => s + i.qty, 0),
+        value: subtotal,
+        currency: "EGP"
+      });
+    }
     let targetUrl = window.location.pathname;
     if (p === "product" && id) {
       const matchedProduct = products.find(product => String(product.id) === String(id));
@@ -5387,6 +5401,13 @@ useEffect(() => {
         const copy=[...c]; copy[existingIdx] = {...copy[existingIdx], qty: nextQty}; return copy;
       }
       return [...c, {product, variant, qty: nextQty}];
+    });
+    trackPixel("AddToCart", {
+      content_ids: [String(product.id)],
+      content_name: product.name,
+      content_type: "product",
+      value: Number(product.price) * Number(qty),
+      currency: "EGP"
     });
     showToast(`تمت إضافة "${productName(product)}" إلى السلة`);
 
@@ -5516,8 +5537,14 @@ const buyNowDirect = (product, selectedVariant, selectedQty = 1) => {
       });
       msg += `\n💰 *${orderText.total}:* ${totalAmount} ${activeLanguage === "en" ? "EGP" : "ج.م"}`;
 
-      // تفريغ السلة وتوجيه العميل مباشرة للرقم المطلوب. الانتقال في نفس التبويب
-      // أكثر توافقًا مع متصفحات الهاتف من window.open بعد عملية await.
+        trackPixel("Purchase", {
+                content_ids: cart.map(i => String(i.product.id)),
+                content_type: "product",
+                num_items: cart.reduce((s, i) => s + i.qty, 0),
+                value: totalAmount,
+                currency: "EGP"
+              });
+
       setCart([]);
       window.location.assign(`https://wa.me/201044776168?text=${encodeURIComponent(msg)}`);
     } catch (error) {
